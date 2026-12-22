@@ -1,0 +1,212 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.4cm,top=2cm,bottom=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,tikz,microtype}
+\usepackage[hidelinks]{hyperref}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{definition}
+\newtheorem{question}[theorem]{Question}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\lean}[1]{\texttt{\small #1}}
+% \board{n}{side}{list of row/col of empty cells}: clue cells are shaded
+\newcommand{\board}[3]{%
+  \fill[black!22] (0,0) rectangle (#2,-#2);
+  \foreach \r/\c in {#3} \fill[white] (\c,-\r) rectangle ++(1,-1);
+  \draw[black!55,very thin] (0,0) grid (#2,-#2);
+  \draw[thick,step=#1] (0,0) grid (#2,-#2);}
+
+\title{Sudoku with only the last-empty-cell move\\needs 60 clues}
+\author{Lars Gartenberg}
+\date{December 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The simplest move in sudoku fills a cell that is the only empty one left in its row, column or box.
+We show that on an $n^2\times n^2$ board a puzzle solvable by this move alone has at most $3n^2-2n$
+empty cells, and that this is attained for every $n\ge 1$. On the ordinary $9\times 9$ board such a
+puzzle therefore has at least $60$ clues, and $60$ suffice. The extremal pattern gives a fixed set of
+positions whose digits determine every sudoku grid. We ask how small such a set can be. The answer is
+$5$ for $4\times 4$ boards, and computation shows it is at most $50$ for $9\times 9$. The main theorem is
+formally verified in Lean~4.
+\end{abstract}
+
+\section{Introduction}
+
+A \emph{sudoku grid} of order $n$ is an $n^2\times n^2$ array filled with $n^2$ digits so that no digit
+repeats in any row, column or $n\times n$ box. We call the rows, columns and boxes \emph{houses}. There
+are $3n^2$ of them, each with $n^2$ cells, so every digit appears exactly once in each house. The usual
+puzzle has $n=3$. A \emph{band} is a set of $n$ consecutive rows forming a row of boxes, and a
+\emph{stack} is the same for columns.
+
+It is well known that a $9\times 9$ puzzle with a unique solution needs at least $17$ clues, by the
+exhaustive search of McGuire, Tugemann and Civario~\cite{mcguire}. For general $n$, Li~\cite{li} recently
+showed that the number of clues needed grows like $n^4$. Those results allow any reasoning, however
+hard. We look at the other extreme and allow only the easiest move:
+\begin{quote}
+  \emph{if a house has exactly one empty cell, fill that cell.}
+\end{quote}
+The missing digit is then forced. Whether a puzzle can be finished this way depends only on \emph{where}
+its empty cells are, not on the digits. Call a set $U$ of cells \emph{fillable} if it can be emptied by
+repeatedly removing a cell that is the only member of $U$ in some house.
+
+\begin{theorem}\label{main}
+For every $n\ge1$, the largest fillable set of cells on an $n^2\times n^2$ board has size $3n^2-2n$.
+\end{theorem}
+
+\begin{corollary}\label{sixty}
+A $9\times 9$ sudoku that can be solved by last-empty-cell moves has at least $60$ clues, and some
+have exactly $60$.
+\end{corollary}
+
+\section{The upper bound}
+
+\begin{lemma}\label{zero}
+Let $U$ be fillable, and let $v$ assign a rational number to each cell, with $v=0$ outside $U$. If the
+values of $v$ sum to $0$ in every house, then $v=0$.
+\end{lemma}
+\begin{proof}
+Induct on $|U|$. If $U=\emptyset$ there is nothing to prove. Otherwise let $x$ be the first cell removed
+and $H$ a house in which it is the only member of $U$. All other cells of $H$ have value $0$, so
+$0=\sum_{y\in H}v(y)=v(x)$. Thus $v$ vanishes outside $U\setminus\{x\}$, which is fillable, and the
+induction hypothesis applies.
+\end{proof}
+
+\begin{lemma}\label{key}
+Let $\mathcal K$ consist of all boxes, all rows except the last in each band, and all columns except the
+last in each stack. Then $|\mathcal K|=3n^2-2n$, and if $v$ sums to $0$ in every house of $\mathcal K$, it
+sums to $0$ in every house.
+\end{lemma}
+\begin{proof}
+There are $n^2$ boxes, $n(n-1)$ of the rows and $n(n-1)$ of the columns, which gives $3n^2-2n$. The rows
+of a band cover the same cells as its boxes. So the sum over the last row of a band is the sum over its
+$n$ boxes minus the sum over its other $n-1$ rows, which is $0$. The same argument works for columns.
+\end{proof}
+
+\begin{proof}[Proof of the upper bound in Theorem~\ref{main}]
+Let $U$ be fillable. Send $v\in\Q^{U}$, extended by $0$ to the whole board, to its sums over the houses
+of $\mathcal K$. This is a linear map $\Q^{U}\to\Q^{\mathcal K}$. By Lemmas~\ref{zero} and~\ref{key} its
+kernel is $0$, so $|U|\le|\mathcal K|=3n^2-2n$.
+\end{proof}
+
+\section{A pattern attaining the bound}
+
+Let $U_n$ consist of
+\begin{enumerate}\itemsep0pt
+  \item[(A)] the bottom-right cell of every box ($n^2$ cells);
+  \item[(B)] the cells of column $n$ in every row that is not the last of its band ($n(n-1)$ cells);
+  \item[(C)] the cells of row $n$ in every column that is not the last of its stack ($n(n-1)$ cells).
+\end{enumerate}
+These are disjoint, so $|U_n|=3n^2-2n$. Figure~\ref{fig}(a) shows $U_3$, which has $21$ cells.
+
+To see that $U_n$ is fillable, note that a cell of type (B) is the only member of $U_n$ in its row. Cells
+of types (A) and (C) lie in rows that are the last of their band. By symmetry, a cell of type (C) is the only
+member of $U_n$ in its column. Remove all of these. What is left is type (A), with one cell in each box,
+so each is the last one in its box. This proves Theorem~\ref{main}, and Corollary~\ref{sixty} is the case
+$n=3$, since $81-21=60$ and any completed grid with $U_3$ erased is such a puzzle.\qed
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.42]
+\begin{scope}
+\board{3}{9}{0/2,1/2,3/2,4/2,6/2,7/2,2/0,2/1,2/3,2/4,2/6,2/7,2/2,2/5,2/8,5/2,5/5,5/8,8/2,8/5,8/8}
+\node at (4.5,-10) {\small (a) 60 clues};
+\end{scope}
+\begin{scope}[xshift=11.5cm]
+\board{3}{9}{0/1,0/5,0/6,0/7,0/8,1/6,1/7,1/8,2/6,2/7,2/8,3/3,3/4,4/2,4/3,4/4,4/6,5/5,5/7,6/0,6/1,6/2,6/5,6/7,7/0,7/1,7/2,8/0,8/1,8/2,8/4}
+\node at (4.5,-10) {\small (b) 50 clues};
+\end{scope}
+\begin{scope}[xshift=23cm,yshift=-1.5cm,scale=1.5]
+\board{2}{4}{0/1,0/2,0/3,1/0,1/2,1/3,2/0,2/1,2/2,3/0,3/1}
+\node at (2,-5.67) {\small (c) 5 clues};
+\end{scope}
+\end{tikzpicture}
+\caption{Clue positions are shaded, empty cells white. In each pattern the shaded digits determine
+every sudoku grid of that size. Pattern (a) needs only last-empty-cell moves; (b) and (c) need more.}
+\label{fig}
+\end{figure}
+
+\begin{corollary}
+The $3n^2\times n^4$ incidence matrix of houses and cells has rank $3n^2-2n$ over $\Q$.
+\end{corollary}
+\begin{proof}
+Lemma~\ref{key} says that the rows indexed by $\mathcal K$ span the row space, so the rank is at most
+$3n^2-2n$. Lemma~\ref{zero} says that the columns indexed by $U_n$ are independent.
+\end{proof}
+
+\section{Positions that determine every grid}
+
+Since each last-empty-cell move is forced, erasing a fillable set from \emph{any} sudoku grid leaves a
+puzzle with a unique solution. So the $60$ positions in Figure~\ref{fig}(a) work for every grid at once.
+This is a stronger demand than in the usual clue problem, where the positions may be chosen to suit the
+grid. Let $u(n)$ be the least size of a set of positions such that no two different sudoku grids of order $n$
+agree on all of them. Theorem~\ref{main} gives
+\[ u(n)\;\le\; n^4-3n^2+2n , \]
+which is $8$ for $n=2$ and $60$ for $n=3$. It is tempting to guess equality, but this is false.
+
+\begin{proposition}\label{four}
+$u(2)=5$.
+\end{proposition}
+\begin{proof}
+There are $288$ sudoku grids of order $2$, but only $4^4=256$ ways to fill four positions. So two
+grids agree on any given four positions, and $u(2)\ge5$. Enumerating the $288$ grids shows that they are
+pairwise distinct on the five positions of Figure~\ref{fig}(c).
+\end{proof}
+
+The same counting argument with the $6\,670\,903\,752\,021\,072\,936\,960$ grids of order $3$~\cite{felgenhauer}
+gives $u(3)\ge23$, because this number exceeds $9^{22}$. From above, a randomized search produced
+Figure~\ref{fig}(b).
+
+\begin{proposition}[computer-assisted]\label{nine}
+$23\le u(3)\le50$.
+\end{proposition}
+
+For the upper bound, we encoded the statement ``two different grids agree on these $50$ positions'' as a
+Boolean satisfiability problem. Three solvers (CaDiCaL, Glucose and MapleChrono) each report that it is
+unsatisfiable. The pattern is also minimal: if any one of the $50$ positions is dropped, two different grids
+agree on the other $49$. This does not rule out a smaller pattern of a different shape.
+
+\begin{question}
+What is $u(3)$? How does $n^4-u(n)$ grow with $n$? In particular, is it of larger order than $n^2$?
+\end{question}
+
+\section{Formal verification and scope}
+
+Theorem~\ref{main}, Corollary~\ref{sixty} and the claim that the $60$ positions determine every grid are
+proved in Lean~4 with Mathlib~\cite{mathlib}, using only Lean's three standard axioms. The compiled proofs
+were also accepted by the independent checker \texttt{con-leche}. The code is at \url{https://github.com/larsgart/lean-math}, and the main declarations, in the file \texttt{LeanMath/Sudoku.lean}, are:
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+\lean{Fillable.eq\_zero} & Lemma~\ref{zero}\\
+\lean{sum\_eq\_zero\_of\_key}, \lean{card\_key} & Lemma~\ref{key}\\
+\lean{isGreatest\_empty} & Theorem~\ref{main}\\
+\lean{isLeast\_clues\_nine} & Corollary~\ref{sixty}\\
+\lean{Fillable.unique}, \lean{sixty\_positions\_suffice} & fillable sets are recoverable in every grid\\
+\bottomrule
+\end{tabular}
+\end{center}
+The rank corollary is proved only on paper. Propositions~\ref{four} and~\ref{nine} rely on the
+programs in \texttt{paper/code}, and the unsatisfiability results were not turned into checked proof
+certificates.
+
+We did not find Theorem~\ref{main} in the literature, but our search was brief and the proof is short, so
+it may well have been observed before.
+
+\paragraph{Acknowledgement.} The result, proofs, formalization, computations and text were produced with
+Claude (Anthropic).
+
+\begin{thebibliography}{9}\small
+\bibitem{felgenhauer} B.~Felgenhauer and F.~Jarvis. Mathematics of Sudoku I.
+  \emph{Mathematical Spectrum} 39 (2006), 15--22.
+\bibitem{li} J.~Li. How many clues determine a unique Sudoku?
+  \href{https://arxiv.org/abs/2612.06985}{arXiv:2612.06985}, 2026.
+\bibitem{mathlib} The mathlib Community. The Lean mathematical library. In \emph{Proceedings of CPP 2020},
+  367--381.
+\bibitem{mcguire} G.~McGuire, B.~Tugemann and G.~Civario. There is no 16-clue Sudoku: solving the Sudoku
+  minimum number of clues problem via hitting set enumeration. \emph{Experimental Mathematics} 23 (2014),
+  190--217.
+\end{thebibliography}
+\end{document}
