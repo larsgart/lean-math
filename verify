@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# The final word on whether a proof is done. Exit 0 only if every check passes.
+#   ./verify                        all modules under LeanMath/
+#   ./verify LeanMath/Foo.lean ...  just these (their imports are trusted)
+# 1. build    Lean elaborates and kernel-checks the files
+# 2. axioms   nothing depends on sorry, custom axioms, or native_decide
+# 3. replay   leanchecker re-runs the kernel on every declaration in the modules
+# 4. deep     con-leche, an independent checker, verifies the public declarations
+#             from scratch, including all the Mathlib results they rest on
+set -uo pipefail
+here=$PWD
+cd "$(dirname "$(readlink -f "$0")")" || exit 1
+export PATH="$HOME/.elan/bin:$PATH"
+
+files=()
+if (($#)); then
+  for f in "$@"; do files+=("$(realpath --relative-to=. "$(cd "$here" && realpath "$f")")") || exit 1; done
+else
+  mapfile -t files < <(find LeanMath -name '*.lean' | sort)
+fi
+((${#files[@]})) || { echo "FAIL: no Lean files"; exit 1; }
+mods=()
+for f in "${files[@]}"; do
+  [[ $f == LeanMath/*.lean && -f $f ]] || { echo "FAIL: $f is not a file under LeanMath/"; exit 1; }
+  m=${f%.lean}; mods+=("${m//\//.}")
+done
+
+echo "build"
+lake build "${mods[@]}" || { echo "FAIL: build"; exit 1; }
+
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+
+deep() {
+  local names; mapfile -t names <"$tmp/names"
+  ((${#names[@]})) || { echo "  no public declarations"; return 0; }
+  lake env leanexport "${mods[@]}" -- "${names[@]}" >"$tmp/export.ndjson" || return 1
+  "$(lake env printenv LEAN_SYSROOT)/bin/con-leche" "$tmp/export.ndjson" 2>&1 | grep -v ' stats: '
+  local code=${PIPESTATUS[0]}
+  ((code == 2)) && echo "  con-leche declined: it does not support something here. Not a rejection, but not verified."
+  return "$code"
+}
+
+lake env leanchecker "${mods[@]}" >"$tmp/replay" 2>&1 & replay=$!
+lake env lean --run scripts/Audit.lean "$tmp/names" "${mods[@]}" >"$tmp/axioms" 2>&1; axioms=$?
+if ((axioms == 0)); then deep >"$tmp/deep" 2>&1; deep=$?; else echo "  skipped" >"$tmp/deep"; deep=0; fi
+wait $replay; replay=$?
+
+failed=()
+for check in axioms replay deep; do
+  echo "$check"; if [[ -s $tmp/$check ]]; then cat "$tmp/$check"; else echo "  ok"; fi
+  ((${!check} == 0)) || failed+=("$check")
+done
+((${#failed[@]} == 0)) || { echo "FAIL: ${failed[*]}"; exit 1; }
+echo "PASS: ${mods[*]}"

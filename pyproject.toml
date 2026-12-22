@@ -1,0 +1,9 @@
+[project]
+name = "lean-math-explore"
+version = "0"
+description = "Python side of lean-math: compute examples and hunt counterexamples before proving"
+requires-python = ">=3.12"
+dependencies = ["sympy", "numpy", "scipy", "matplotlib", "networkx", "z3-solver"]
+
+[tool.uv]
+package = false
